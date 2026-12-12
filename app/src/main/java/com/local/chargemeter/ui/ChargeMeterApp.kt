@@ -2709,7 +2709,7 @@ private fun SettingsScreen(
                         },
                         minValue = 1_000,
                         maxValue = 20_000,
-                        step = 100,
+                        step = 50,
                         majorEvery = 1_000,
                     )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

@@ -24,7 +24,7 @@ class BatteryReader(private val context: Context) {
         val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, 0)
         val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
         val standardVoltageMv = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0)
-        val vendorBatteryVoltageMv = intent.getIntExtra("battery_now_voltage_type", 0)
+        val vendorVoltage = intent.getIntExtra("battery_now_voltage_type", 0)
         val temperatureTenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0)
         val rawCurrent = batteryManager
             .getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
@@ -33,9 +33,12 @@ class BatteryReader(private val context: Context) {
             .getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
             .takeUnless { it == Long.MIN_VALUE } ?: 0L
 
-        val usesOplusUnits = vendorBatteryVoltageMv in 1000..10_000 && standardVoltageMv < 1000
-        val voltageV = vendorBatteryVoltageMv.takeIf { it in 1000..10_000 }?.div(1000.0)
-            ?: standardVoltageMv.takeIf { it >= 1000 }?.div(1000.0)
+        // PKX110 reports negative charging mA even with standard mV and vendor µV.
+        val usesOplusUnits = (vendorVoltage in 1000..10_000 && standardVoltageMv < 1000) ||
+            (Build.MODEL.equals("PKX110", ignoreCase = true) && vendorVoltage in 1_000_000..10_000_000)
+        val voltageV = vendorVoltage.takeIf { it in 1000..10_000 }?.div(1000.0)
+            ?: standardVoltageMv.takeIf { it in 1000..10_000 }?.div(1000.0)
+            ?: vendorVoltage.takeIf { it in 1_000_000..10_000_000 }?.div(1_000_000.0)
             ?: 0.0
         val reportedCurrentA = if (usesOplusUnits) {
             rawCurrent / 1000.0
@@ -106,6 +109,7 @@ class BatteryReader(private val context: Context) {
 
     private fun designCapacityForDevice(): Int = when (Build.MODEL.uppercase()) {
         "PLC110" -> 6700
+        "PKX110" -> 6250
         else -> 5000
     }
 

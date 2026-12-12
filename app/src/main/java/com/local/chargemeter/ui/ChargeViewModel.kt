@@ -305,6 +305,7 @@ class ChargeViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun defaultRatedCapacity(): Int = when (Build.MODEL.uppercase()) {
         "PLC110" -> 6700
+        "PKX110" -> 6250
         else -> 5000
     }
 
