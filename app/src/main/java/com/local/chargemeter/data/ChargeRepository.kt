@@ -52,6 +52,8 @@ class ChargeRepository(private val database: ChargeDatabase) {
     }
 
     suspend fun record(reading: BatteryReading, foregroundPackage: String? = null) = recordMutex.withLock {
+        // A missing sticky battery broadcast must not create a zero point or close a session.
+        if (!reading.isPresent) return@withLock
         database.withTransaction {
             recordForegroundPower(foregroundPackage, reading)
             dao.insertTemperatureSample(

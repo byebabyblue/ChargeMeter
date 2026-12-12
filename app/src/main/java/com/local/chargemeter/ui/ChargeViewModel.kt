@@ -282,7 +282,7 @@ class ChargeViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         _updateStatus.value = "正在检查更新…"
-        _updateUi.value = _updateUi.value.copy(visible = showAlways, checking = true, message = "")
+        _updateUi.value = _updateUi.value.copy(visible = showAlways, checking = true, checkFailed = false, message = "")
         viewModelScope.launch {
             runCatching { updater.latest() }.onSuccess { release ->
                 _updateUrl.value = release.pageUrl
@@ -290,10 +290,15 @@ class ChargeViewModel(application: Application) : AndroidViewModel(application) 
                 val initial = _updateUi.value.copy(checking = false, release = release,
                     message = if (release.newer) "有新版本可用" else "当前已是最新版本",
                     ready = false, downloading = false, progress = 0)
-                _updateUi.value = updater.status(initial).copy(visible = _updateUi.value.visible || (!showAlways && release.newer))
+                val checked = runCatching { updater.status(initial) }.getOrElse {
+                    initial.copy(message = "暂时无法读取本地安装包，请重试", checkFailed = true)
+                }
+                _updateUi.value = checked.copy(visible = _updateUi.value.visible ||
+                    (!showAlways && _autoCheckUpdates.value && release.newer))
             }.onFailure {
                 _updateStatus.value = "检查失败 · 点击重试"
-                _updateUi.value = _updateUi.value.copy(checking = false, message = "暂时无法连接 GitHub，请检查网络后重试")
+                _updateUi.value = _updateUi.value.copy(checking = false, checkFailed = true,
+                    message = "暂时无法连接 GitHub，请检查网络后重试")
             }
         }
     }

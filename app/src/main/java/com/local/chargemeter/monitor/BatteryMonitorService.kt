@@ -39,6 +39,7 @@ class BatteryMonitorService : Service() {
     private var stopping = false
     private var lastNotificationContent: String? = null
     private var lastLiveContent: String? = null
+    private var lastInactiveStatus: String? = null
 
     @Synchronized
     private fun refreshSamplingWakeLock() {
@@ -105,6 +106,10 @@ class BatteryMonitorService : Service() {
                         refreshSamplingWakeLock()
                         try {
                             val reading = reader.read()
+                        if (!reading.isPresent) {
+                            delay(POLL_INTERVAL_MS)
+                            continue
+                        }
                             val elapsed = SystemClock.elapsedRealtime()
                             updateNotifications(reading)
                             if (elapsed - lastRecordedAt >= SAMPLE_INTERVAL_MS) {
@@ -237,13 +242,20 @@ class BatteryMonitorService : Service() {
             .onFailure { android.util.Log.e("ChargeMeterMonitor", "Monitor notification update failed", it) }
         if (Build.VERSION.SDK_INT < 36) return
         val preferences = getSharedPreferences("charge_settings", MODE_PRIVATE)
-        if (!fluidCloudEnabled() || !reading.isPowerConnected) {
-            manager.cancel(LIVE_NOTIFICATION_ID)
+        val liveEnabled = fluidCloudEnabled()
+        if (!liveEnabled || !reading.isPowerConnected) {
+            val inactiveStatus = if (liveEnabled) "等待连接电源" else "已关闭"
+            if (inactiveStatus == lastInactiveStatus) return
+            runCatching { manager.cancel(LIVE_NOTIFICATION_ID) }.onFailure {
+                android.util.Log.w("ChargeMeterMonitor", "Could not clear live notification", it)
+                return
+            }
             lastLiveContent = null
-            preferences.edit().putString(FluidCloudPublisher.KEY_LAST_STATUS,
-                if (fluidCloudEnabled()) "等待连接电源" else "已关闭").apply()
+            lastInactiveStatus = inactiveStatus
+            preferences.edit().putString(FluidCloudPublisher.KEY_LAST_STATUS, inactiveStatus).apply()
             return
         }
+        lastInactiveStatus = null
         val liveContent = "$content|${reading.level}"
         if (liveContent == lastLiveContent) return
         runCatching {

@@ -1566,15 +1566,30 @@ private fun buildUsagePeriods(
     val ordered = sessions.distinctBy { it.id }.sortedBy { it.startedAt }
     return ordered.mapIndexedNotNull { index, session ->
         val startAt = session.endedAt ?: return@mapIndexedNotNull null
-        val nextSession = ordered.drop(index + 1).firstOrNull { it.startedAt > startAt }
+        var nextIndex = index + 1
+        while (nextIndex < ordered.size && ordered[nextIndex].startedAt < startAt) nextIndex++
+        val nextSession = ordered.getOrNull(nextIndex)
         val endAt = nextSession?.startedAt ?: now
         if (endAt - startAt < 60_000L) return@mapIndexedNotNull null
-        val samples = temperatureSamples.filter { it.recordedAt in startAt..endAt && !it.isCharging }
+        // Samples are ordered by recordedAt. Scan only this interval, without copying the history.
+        var cursor = temperatureSamples.binarySearchBy(startAt) { it.recordedAt }
+        if (cursor < 0) cursor = cursor.inv()
+        while (cursor > 0 && temperatureSamples[cursor - 1].recordedAt == startAt) cursor--
+        var firstLevel: Int? = null
+        var lastLevel: Int? = null
+        while (cursor < temperatureSamples.size) {
+            val point = temperatureSamples[cursor++]
+            if (point.recordedAt > endAt) break
+            if (!point.isCharging) {
+                if (firstLevel == null) firstLevel = point.level
+                lastLevel = point.level
+            }
+        }
         UsagePeriod(
             startAt = startAt,
             endAt = endAt,
-            startLevel = samples.firstOrNull()?.level ?: session.endLevel,
-            endLevel = samples.lastOrNull()?.level ?: nextSession?.startLevel ?: session.endLevel,
+            startLevel = firstLevel ?: session.endLevel,
+            endLevel = lastLevel ?: nextSession?.startLevel ?: session.endLevel,
             sourceSessionId = session.id,
         )
     }.distinctBy { it.startAt to it.endAt }
@@ -2908,10 +2923,13 @@ private fun HealthScreen(
     val TextSecondary = palette.TextSecondary
     val TrackColor = palette.TrackColor
     val ChargeGreenDark = palette.ChargeGreenDark
-    val estimatedHealth = remember(sessions, reading.designCapacityMah) {
-        estimatedBatteryHealth(sessions, reading.designCapacityMah)
+    val measuredSessions = remember(sessions) {
+        sessions.filter(::isUsableHealthEstimate).sortedByDescending { it.endedAt }.take(5)
     }
-    val validHealthSamples = remember(sessions) { sessions.count(::isUsableHealthEstimate).coerceAtMost(5) }
+    val estimatedHealth = remember(measuredSessions, reading.designCapacityMah) {
+        estimatedBatteryHealth(measuredSessions, reading.designCapacityMah)
+    }
+    val validHealthSamples = measuredSessions.size
     val daily = remember(sessions, reading.designCapacityMah) {
         sessions.groupBy {
             Instant.ofEpochMilli(it.startedAt).atZone(ZoneId.systemDefault()).toLocalDate()
@@ -3075,8 +3093,13 @@ private fun HealthScreen(
                                 Text("充入 ${String.format(Locale.getDefault(), "%.0f", session.chargedMah)} mAh · ${formatDuration(session)}", color = TextSecondary, fontSize = 12.sp)
                                 if (isUsableHealthEstimate(session)) {
                                     val fullCapacity = session.chargedMah / ((session.endLevel - session.startLevel) / 100.0)
+                                    val label = when {
+                                        session !in measuredSessions -> "历史有效样本"
+                                        measuredSessions.size < 5 -> "有效样本 · 等待凑满 5 次"
+                                        else -> "计入健康度"
+                                    }
                                     Text(
-                                        "计入健康度 · 推算满充 ${String.format(Locale.getDefault(), "%.0f", fullCapacity)} mAh · ${String.format(Locale.getDefault(), "%.0f%%", capacityHealthForSession(session, reading.designCapacityMah))}",
+                                        "$label · 推算满充 ${String.format(Locale.getDefault(), "%.0f", fullCapacity)} mAh · ${String.format(Locale.getDefault(), "%.0f%%", capacityHealthForSession(session, reading.designCapacityMah))}",
                                         color = ChargeGreenDark,
                                         fontSize = 12.sp,
                                     )
@@ -3356,13 +3379,9 @@ private fun temperatureLabel(value: Double) = when {
 }
 
 private fun estimatedBatteryHealth(
-    sessions: List<ChargeSession>,
+    measured: List<ChargeSession>,
     designCapacityMah: Int,
 ): Double? {
-    val measured = sessions
-        .filter(::isUsableHealthEstimate)
-        .sortedByDescending { it.endedAt ?: it.startedAt }
-        .take(5)
     if (measured.size < 5) return null
     val totalGain = measured.sumOf { (it.endLevel - it.startLevel).coerceAtLeast(0) }
     if (totalGain <= 0) return null
@@ -3378,5 +3397,5 @@ private fun isUsableHealthEstimate(session: ChargeSession): Boolean =
 private fun capacityHealthForSession(session: ChargeSession, designCapacityMah: Int): Double {
     val gainedPercent = (session.endLevel - session.startLevel).coerceAtLeast(1)
     val estimatedFullCapacity = session.chargedMah / (gainedPercent / 100.0)
-    return (estimatedFullCapacity / designCapacityMah.coerceAtLeast(1) * 100.0).coerceIn(50.0, 100.0)
+    return (estimatedFullCapacity / designCapacityMah.coerceAtLeast(1) * 100.0).coerceIn(0.0, 100.0)
 }

@@ -108,8 +108,8 @@ private fun CurrentBuildHero() {
                 Column {
                     Text("v${BuildConfig.VERSION_NAME}", color = palette.TextSecondary, fontSize = 14.sp)
                     currentBuildModels.forEachIndexed { index, model ->
-                        Text(model, color = buildModelColor(model, palette.isDark),
-                            fontSize = if (index == 0) 26.sp else 17.sp,
+                        Text(model, style = buildModelStyle(model, palette.isDark),
+                            fontSize = if (index == 0) 23.sp else 17.sp,
                             fontWeight = if (index == 0) FontWeight.Bold else FontWeight.Medium,
                             letterSpacing = (-0.5).sp)
                     }
@@ -149,7 +149,7 @@ private fun ContributionTimelineItem(build: BuildContribution, last: Boolean) {
                             Box(Modifier.width(3.dp).height(18.dp)
                                 .background(accent, RoundedCornerShape(50)))
                             Text(model, Modifier.weight(1f).padding(start = 10.dp),
-                                color = accent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                style = buildModelStyle(model, palette.isDark), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                             Text("参与构建", color = palette.TextSecondary.copy(alpha = 0.65f), fontSize = 10.sp)
                         }
                     }

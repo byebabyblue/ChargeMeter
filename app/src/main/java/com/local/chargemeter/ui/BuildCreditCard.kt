@@ -86,8 +86,8 @@ internal fun BuildCreditCard(onClick: () -> Unit) {
                 Column {
                     Text("本版本由", color = palette.TextSecondary, fontSize = 12.sp)
                     currentBuildModels.forEachIndexed { index, model ->
-                        Text(model, color = buildModelColor(model, palette.isDark),
-                            fontSize = if (index == 0) 25.sp else 13.sp,
+                        Text(model, style = buildModelStyle(model, palette.isDark),
+                            fontSize = if (index == 0) 22.sp else 13.sp,
                             fontWeight = if (index == 0) FontWeight.Bold else FontWeight.Medium,
                             letterSpacing = (-0.5).sp)
                     }

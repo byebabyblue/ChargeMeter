@@ -30,7 +30,12 @@ internal fun UpdateDialog(state: UpdateUiState, onDismiss: () -> Unit, onRetry: 
         Surface(shape = RoundedCornerShape(28.dp), color = palette.CardBackground) {
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Text(if (state.release?.newer == true) "发现新版本" else "检查更新",
+                Text(when {
+                    state.checking -> "检查更新"
+                    state.checkFailed -> "检查失败"
+                    state.release?.newer == true -> "发现新版本"
+                    else -> "检查更新"
+                },
                         modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold,
                         fontSize = 22.sp, color = palette.TextPrimary)
                     TextButton(onClick = onDismiss) { Text("关闭", color = palette.TextSecondary) }
@@ -39,7 +44,7 @@ internal fun UpdateDialog(state: UpdateUiState, onDismiss: () -> Unit, onRetry: 
                 if (state.checking) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text("正在获取版本信息…", color = palette.TextSecondary)
-                } else if (release != null) {
+                } else if (release != null && (!state.checkFailed || state.ready || state.downloading)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("v${release.version}", fontWeight = FontWeight.Bold,
                             fontSize = 26.sp, color = palette.ChargeGreenDark)
@@ -58,13 +63,13 @@ internal fun UpdateDialog(state: UpdateUiState, onDismiss: () -> Unit, onRetry: 
                     fontSize = 12.sp, lineHeight = 18.sp)
                 if (state.downloading) LinearProgressIndicator(progress = { state.progress / 100f },
                     modifier = Modifier.fillMaxWidth())
-                if (!state.checking && state.release?.newer == true) {
+                if (!state.checking && state.release?.newer == true && (!state.checkFailed || state.ready || state.downloading)) {
                     Button(onClick = if (state.ready) onInstall else onDownload,
                         enabled = !state.downloading, modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp)) {
                         Text(if (state.ready) "直接安装" else if (state.downloading) "正在下载" else "立即更新")
                     }
-                } else if (!state.checking && state.release == null) {
+                } else if (!state.checking && (state.checkFailed || state.release == null)) {
                     Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text("重新检查") }
                 }
                 if (state.release != null) {

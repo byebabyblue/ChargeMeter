@@ -33,6 +33,7 @@ internal data class AppRelease(
 }
 
 internal data class UpdateUiState(
+    val checkFailed: Boolean = false,
     val visible: Boolean = false, val checking: Boolean = false,
     val release: AppRelease? = null, val message: String = "",
     val downloading: Boolean = false, val progress: Int = 0, val ready: Boolean = false,
@@ -130,8 +131,9 @@ internal class AppUpdater(private val context: Context) {
     }
 
     @Suppress("DEPRECATION")
-    private fun validApk(file: File): Boolean {
-        if (validatedFile == file.absolutePath && validatedModified == file.lastModified() && validatedSize == file.length()) {
+    @Synchronized
+    private fun validApk(file: File, fresh: Boolean = false): Boolean {
+        if (!fresh && validatedFile == file.absolutePath && validatedModified == file.lastModified() && validatedSize == file.length()) {
             return validatedResult
         }
         val pm = context.packageManager
@@ -139,7 +141,7 @@ internal class AppUpdater(private val context: Context) {
         val installed = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
         val valid = archive.packageName == context.packageName &&
             PackageInfoCompat.getLongVersionCode(archive) > PackageInfoCompat.getLongVersionCode(installed) &&
-            archive.signatures?.toList() == installed.signatures?.toList()
+            !archive.signatures.isNullOrEmpty() && archive.signatures?.toList() == installed.signatures?.toList()
         validatedFile = file.absolutePath
         validatedModified = file.lastModified()
         validatedSize = file.length()
@@ -148,7 +150,10 @@ internal class AppUpdater(private val context: Context) {
     }
 
     suspend fun install(release: AppRelease): Boolean {
-        val valid = withContext(Dispatchers.IO) { validApk(file(release)) }
+        val valid = withContext(Dispatchers.IO) {
+            val apk = file(release)
+            apk.isFile && apk.length() == release.size && validApk(apk, fresh = true)
+        }
         require(valid) { "安装包无效，请重新下载" }
         if (!context.packageManager.canRequestPackageInstalls()) {
             context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
